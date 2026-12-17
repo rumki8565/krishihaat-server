@@ -7,7 +7,12 @@ interface Env {
   NODE_ENV: string;
   MONGODB_URI: string;
   CLIENT_URLS: string[];
+  CLIENT_URL: string;
+  SERVER_URL: string;
   JWT_SECRET: string;
+  SSLC_STORE_ID: string;
+  SSLC_STORE_PASSWORD: string;
+  SSLC_IS_LIVE: boolean;
 }
 
 function requireEnv(name: string): string {
@@ -18,13 +23,22 @@ function requireEnv(name: string): string {
   return value;
 }
 
+function stripTrailingSlash(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
 export const env: Env = {
   PORT: Number(process.env.PORT) || 5000,
   NODE_ENV: process.env.NODE_ENV || "development",
   MONGODB_URI: requireEnv("MONGODB_URI"),
   CLIENT_URLS: requireEnv("CLIENT_URLS")
     .split(",")
-    .map((url: string): string => url.trim())
+    .map((url: string): string => stripTrailingSlash(url.trim()))
     .filter((url: string): boolean => url.length > 0),
+  CLIENT_URL: stripTrailingSlash(requireEnv("CLIENT_URL")),
+  SERVER_URL: stripTrailingSlash(requireEnv("SERVER_URL")),
   JWT_SECRET: requireEnv("JWT_SECRET"),
+  SSLC_STORE_ID: requireEnv("SSLC_STORE_ID"),
+  SSLC_STORE_PASSWORD: requireEnv("SSLC_STORE_PASSWORD"),
+  SSLC_IS_LIVE: process.env.SSLC_IS_LIVE === "true",
 };
