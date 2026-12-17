@@ -4,6 +4,8 @@ import { cropRouter } from "../modules/crop/crop.route";
 import { batchRouter } from "../modules/batch/batch.route";
 import { orderRouter } from "../modules/order/order.route";
 import { paymentRouter } from "../modules/payment/payment.route";
+import { operatorRouter } from "../modules/stats/stats.route";
+import { adminRouter } from "../modules/admin/admin.route";
 
 export function buildRoutes(): Router {
   const router: Router = Router();
@@ -12,5 +14,7 @@ export function buildRoutes(): Router {
   router.use("/batches", batchRouter);
   router.use("/orders", orderRouter);
   router.use("/payments", paymentRouter);
+  router.use("/operator", operatorRouter);
+  router.use("/admin", adminRouter);
   return router;
 }
