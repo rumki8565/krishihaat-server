@@ -13,6 +13,8 @@ interface Env {
   SSLC_STORE_ID: string;
   SSLC_STORE_PASSWORD: string;
   SSLC_IS_LIVE: boolean;
+  GEMINI_API_KEY: string;
+  GEMINI_MODEL: string;
 }
 
 function requireEnv(name: string): string {
@@ -41,4 +43,6 @@ export const env: Env = {
   SSLC_STORE_ID: requireEnv("SSLC_STORE_ID"),
   SSLC_STORE_PASSWORD: requireEnv("SSLC_STORE_PASSWORD"),
   SSLC_IS_LIVE: process.env.SSLC_IS_LIVE === "true",
+  GEMINI_API_KEY: requireEnv("GEMINI_API_KEY"),
+  GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
 };
