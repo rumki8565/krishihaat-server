@@ -1,4 +1,4 @@
-import { PipelineStage, isValidObjectId } from "mongoose";
+import { PipelineStage, QueryFilter, isValidObjectId } from "mongoose";
 import { Batch, IBatch } from "./batch.model";
 import { Crop, ICrop } from "../crop/crop.model";
 import { IOrder, Order } from "../order/order.model";
@@ -6,7 +6,12 @@ import { Payment } from "../payment/payment.model";
 import { IUser } from "../user/user.model";
 import { HttpError } from "../../utils/httpError";
 import { BatchStatus } from "../../utils/constants";
-import { CreateBatchPayload, UpdateBatchPayload } from "./batch.validation";
+import {
+  BatchListQuery,
+  BatchSort,
+  CreateBatchPayload,
+  UpdateBatchPayload,
+} from "./batch.validation";
 
 // who may move a batch to which status (Batch Status Rules from the brief)
 const ALLOWED_TRANSITIONS: Record<BatchStatus, BatchStatus[]> = {
@@ -272,5 +277,63 @@ export async function getBatchOrders(
       kgLeft: batch.availableKg,
       revenue: revenueRows[0]?.total ?? 0,
     },
+  };
+}
+
+const SORT_MAP: Record<BatchSort, Record<string, 1 | -1>> = {
+  latest: { createdAt: -1, _id: -1 },
+  "price-asc": { pricePerKg: 1, _id: 1 },
+  "price-desc": { pricePerKg: -1, _id: 1 },
+  "harvest-asc": { harvestDate: 1, _id: 1 },
+};
+
+// the search text is user input, so special regex characters are escaped
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export interface BatchListResult {
+  batches: IBatch[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export async function listOpenBatches(
+  query: BatchListQuery,
+): Promise<BatchListResult> {
+  const filter: QueryFilter<IBatch> = { status: "open" };
+
+  if (query.search.length > 0) {
+    const pattern = new RegExp(escapeRegex(query.search), "i");
+    filter.$or = [{ title: pattern }, { cropName: pattern }];
+  }
+  if (query.category !== undefined) {
+    filter.category = query.category;
+  }
+  if (query.district !== undefined) {
+    filter.district = query.district;
+  }
+  if (query.inStock) {
+    filter.availableKg = { $gt: 0 };
+  }
+
+  const [batches, total] = await Promise.all([
+    Batch.find(filter)
+      .sort(SORT_MAP[query.sort])
+      .skip((query.page - 1) * query.limit)
+      .limit(query.limit)
+      .lean<IBatch[]>()
+      .exec(),
+    Batch.countDocuments(filter),
+  ]);
+
+  return {
+    batches,
+    total,
+    page: query.page,
+    limit: query.limit,
+    totalPages: Math.ceil(total / query.limit),
   };
 }

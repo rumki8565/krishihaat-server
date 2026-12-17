@@ -1,5 +1,11 @@
 import { HttpError } from "../../utils/httpError";
-import { BATCH_STATUSES, BatchStatus, DISTRICTS } from "../../utils/constants";
+import {
+  BATCH_STATUSES,
+  BatchStatus,
+  CROP_CATEGORIES,
+  CropCategory,
+  DISTRICTS,
+} from "../../utils/constants";
 
 export interface BatchFields {
   title: string;
@@ -193,4 +199,100 @@ export function parseStatusBody(body: unknown): BatchStatus {
     );
   }
   return status as BatchStatus;
+}
+
+export const BATCH_SORTS = [
+  "latest",
+  "price-asc",
+  "price-desc",
+  "harvest-asc",
+] as const;
+export type BatchSort = (typeof BATCH_SORTS)[number];
+
+export interface BatchListQuery {
+  search: string;
+  category?: CropCategory;
+  district?: string;
+  sort: BatchSort;
+  page: number;
+  limit: number;
+  inStock: boolean;
+}
+
+const DEFAULT_LIMIT = 9;
+const MAX_LIMIT = 50;
+const MAX_SEARCH_LENGTH = 100;
+
+function readQueryString(
+  query: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  const value: unknown = query[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string") {
+    throw new HttpError(400, `${key} must be a single text value`);
+  }
+  const trimmed: string = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+export function parseBatchListQuery(
+  query: Record<string, unknown>,
+): BatchListQuery {
+  const search: string = readQueryString(query, "search") ?? "";
+  if (search.length > MAX_SEARCH_LENGTH) {
+    throw new HttpError(
+      400,
+      `search must be at most ${MAX_SEARCH_LENGTH} characters`,
+    );
+  }
+
+  const categoryRaw: string | undefined = readQueryString(query, "category");
+  let category: CropCategory | undefined;
+  if (categoryRaw !== undefined) {
+    if (!(CROP_CATEGORIES as readonly string[]).includes(categoryRaw)) {
+      throw new HttpError(
+        400,
+        `category must be one of: ${CROP_CATEGORIES.join(", ")}`,
+      );
+    }
+    category = categoryRaw as CropCategory;
+  }
+
+  const district: string | undefined = readQueryString(query, "district");
+  if (district !== undefined && !isDistrict(district)) {
+    throw new HttpError(
+      400,
+      "district must be one of the 64 districts of Bangladesh",
+    );
+  }
+
+  const sortRaw: string = readQueryString(query, "sort") ?? "latest";
+  if (!(BATCH_SORTS as readonly string[]).includes(sortRaw)) {
+    throw new HttpError(400, `sort must be one of: ${BATCH_SORTS.join(", ")}`);
+  }
+
+  const page: number = Math.max(
+    1,
+    Math.floor(Number(readQueryString(query, "page"))) || 1,
+  );
+  const limit: number = Math.min(
+    MAX_LIMIT,
+    Math.max(
+      1,
+      Math.floor(Number(readQueryString(query, "limit"))) || DEFAULT_LIMIT,
+    ),
+  );
+
+  return {
+    search,
+    category,
+    district,
+    sort: sortRaw as BatchSort,
+    page,
+    limit,
+    inStock: readQueryString(query, "inStock") === "true",
+  };
 }

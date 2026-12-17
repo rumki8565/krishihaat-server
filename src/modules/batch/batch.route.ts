@@ -6,6 +6,7 @@ import {
 } from "../../middlewares/auth.middleware";
 import {
   getBatch,
+  getBatches,
   getMyBatches,
   getOrdersOfBatch,
   patchBatch,
@@ -15,6 +16,9 @@ import {
 } from "./batch.controller";
 
 export const batchRouter: Router = Router();
+
+// public list: search, filter, sort, pagination
+batchRouter.get("/", getBatches);
 
 // operator: own batches (must stay above "/:id")
 batchRouter.get("/my", verifyToken, verifyOperator, getMyBatches);

@@ -4,6 +4,7 @@ import { assertValidId } from "../../utils/validateId";
 import { HttpError } from "../../utils/httpError";
 import { IUser } from "../user/user.model";
 import {
+  parseBatchListQuery,
   parseCreateBatch,
   parseStatusBody,
   parseUpdateBatch,
@@ -15,6 +16,7 @@ import {
   getBatchById,
   getBatchOrders,
   getOperatorBatches,
+  listOpenBatches,
   updateBatch,
 } from "./batch.service";
 
@@ -25,6 +27,14 @@ function requireOperator(req: Request): IUser {
   }
   return req.dbUser;
 }
+
+export const getBatches = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const query = parseBatchListQuery(req.query);
+    const result = await listOpenBatches(query);
+    res.send({ success: true, ...result });
+  },
+);
 
 export const getBatch = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
