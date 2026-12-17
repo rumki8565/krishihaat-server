@@ -3,6 +3,7 @@ import cors from "cors";
 import { env } from "./config/env";
 import { connectDB } from "./config/db";
 import { HttpError } from "./utils/httpError";
+import { buildRoutes } from "./routes";
 
 export function createApp(): Application {
   const app: Application = express();
@@ -50,6 +51,13 @@ export function createApp(): Application {
     res.send({ status: "ok", time: new Date().toISOString() });
   });
 
+  app.get("/api/health", (_req: Request, res: Response): void => {
+    res.send({ status: "ok", time: new Date().toISOString() });
+  });
+
+  app.use("/api", buildRoutes());
+
+  // 404 handler
   // 404 handler
   app.use((req: Request, _res: Response, next: NextFunction): void => {
     next(

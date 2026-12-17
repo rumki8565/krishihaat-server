@@ -7,6 +7,7 @@ interface Env {
   NODE_ENV: string;
   MONGODB_URI: string;
   CLIENT_URLS: string[];
+  JWT_SECRET: string;
 }
 
 function requireEnv(name: string): string {
@@ -25,4 +26,5 @@ export const env: Env = {
     .split(",")
     .map((url: string): string => url.trim())
     .filter((url: string): boolean => url.length > 0),
+  JWT_SECRET: requireEnv("JWT_SECRET"),
 };
