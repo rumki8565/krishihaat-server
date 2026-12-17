@@ -116,3 +116,16 @@ export function listMyOrders(
   }
   return Order.find(filter).sort({ createdAt: -1 }).lean<IOrder[]>().exec();
 }
+
+export async function getMyOrderByTranId(
+  buyerEmail: string,
+  tranId: string,
+): Promise<IOrder> {
+  const order: IOrder | null = await Order.findOne({ tranId, buyerEmail })
+    .lean<IOrder>()
+    .exec();
+  if (!order) {
+    throw new HttpError(404, "Order not found");
+  }
+  return order;
+}

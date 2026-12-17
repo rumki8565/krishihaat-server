@@ -3,7 +3,7 @@ import { asyncHandler } from "../../utils/asyncHandler";
 import { HttpError } from "../../utils/httpError";
 import { IUser } from "../user/user.model";
 import { parseCreateOrder, parseOrderStatusFilter } from "./order.validation";
-import { createOrder, listMyOrders } from "./order.service";
+import { createOrder, getMyOrderByTranId, listMyOrders } from "./order.service";
 
 function requireBuyer(req: Request): IUser {
   if (!req.dbUser) {
@@ -27,5 +27,16 @@ export const getMyOrders = asyncHandler(
     const status = parseOrderStatusFilter(req.query.status);
     const orders = await listMyOrders(buyer.email, status);
     res.send({ success: true, orders });
+  },
+);
+
+export const getOrderByTranId = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const buyer = requireBuyer(req);
+    const order = await getMyOrderByTranId(
+      buyer.email,
+      String(req.params.tranId),
+    );
+    res.send({ success: true, order });
   },
 );
