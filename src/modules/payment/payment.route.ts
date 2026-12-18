@@ -2,17 +2,13 @@ import { Router } from "express";
 import { verifyToken, verifyUser } from "../../middlewares/auth.middleware";
 import {
   getMyPayments,
-  paymentCancel,
-  paymentFail,
-  paymentSuccess,
+  postCancelPayment,
+  postConfirmPayment,
 } from "./payment.controller";
 
 export const paymentRouter: Router = Router();
 
-// buyer
+// buyer only (token required)
 paymentRouter.get("/my", verifyToken, verifyUser, getMyPayments);
-
-// called by SSLCommerz (no token): they validate with the gateway themselves
-paymentRouter.post("/success", paymentSuccess);
-paymentRouter.post("/fail", paymentFail);
-paymentRouter.post("/cancel", paymentCancel);
+paymentRouter.post("/confirm", verifyToken, verifyUser, postConfirmPayment);
+paymentRouter.post("/cancel", verifyToken, verifyUser, postCancelPayment);

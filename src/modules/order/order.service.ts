@@ -3,7 +3,7 @@ import { QueryFilter, isValidObjectId } from "mongoose";
 import { IOrder, Order } from "./order.model";
 import { Batch, IBatch } from "../batch/batch.model";
 import { IUser } from "../user/user.model";
-import { initSslPayment } from "../payment/sslcommerz.service";
+import { createCheckoutSession } from "../payment/stripe.service";
 import { HttpError } from "../../utils/httpError";
 import { OrderStatus } from "../../utils/constants";
 import { CreateOrderPayload } from "./order.validation";
@@ -84,20 +84,18 @@ export async function createOrder(
   const order: IOrder = created.toObject();
 
   try {
-    const gatewayUrl: string = await initSslPayment({
+    const gatewayUrl: string = await createCheckoutSession({
       tranId: order.tranId,
-      amount: order.totalAmount,
-      buyerName: order.buyerName,
+      orderId: String(order._id),
+      batchId: String(order.batchId),
+      amountBdt: order.totalAmount,
       buyerEmail: order.buyerEmail,
-      buyerPhone: order.buyerPhone,
-      address: order.deliveryAddress,
-      district: order.deliveryDistrict,
       productName: batch.title,
-      productCategory: batch.category,
+      description: `${order.quantityKg} kg at ${order.pricePerKg} BDT/kg + ${order.deliveryCharge} BDT delivery`,
     });
     return { order, gatewayUrl };
   } catch (error) {
-    // the gateway could not be started: this order can never be paid
+    // the payment page could not be created: this order can never be paid
     await Order.updateOne({ _id: order._id }, { $set: { status: "failed" } });
     throw error;
   }

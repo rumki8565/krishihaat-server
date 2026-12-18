@@ -1,11 +1,14 @@
 import { IPayment, Payment } from "./payment.model";
 import { IOrder, Order } from "../order/order.model";
 import { Batch, IBatch } from "../batch/batch.model";
-import {
-  SslValidationResponse,
-  validateSslPayment,
-} from "./sslcommerz.service";
+import { env } from "../../config/env";
+import { HttpError } from "../../utils/httpError";
 import { PaymentRecordStatus } from "../../utils/constants";
+import {
+  readPaymentIntent,
+  retrieveCheckoutSession,
+  toMinorUnits,
+} from "./stripe.service";
 
 export function listMyPayments(buyerEmail: string): Promise<IPayment[]> {
   return Payment.find({ buyerEmail })
@@ -14,31 +17,35 @@ export function listMyPayments(buyerEmail: string): Promise<IPayment[]> {
     .exec();
 }
 
-// what the controller needs to build the redirect
+export type PaymentResult =
+  | "confirmed"
+  | "sold_out"
+  | "failed"
+  | "cancelled"
+  | "pending";
+
 export interface PaymentOutcome {
-  kind: "confirmed" | "sold_out" | "failed" | "cancelled" | "unknown";
+  result: PaymentResult;
   tranId: string;
-  batchId?: string;
+  batchId: string;
 }
 
-interface GatewayCallbackBody {
-  tran_id?: string;
-  val_id?: string;
-  card_type?: string;
+function outcomeOf(order: IOrder, result: PaymentResult): PaymentOutcome {
+  return { result, tranId: order.tranId, batchId: String(order.batchId) };
 }
 
-function toGatewayBody(body: unknown): GatewayCallbackBody {
-  if (typeof body !== "object" || body === null) {
-    return {};
+// the order is always looked up with the buyer's email from the token
+async function findOwnOrder(
+  tranId: string,
+  buyerEmail: string,
+): Promise<IOrder> {
+  const order: IOrder | null = await Order.findOne({ tranId, buyerEmail })
+    .lean<IOrder>()
+    .exec();
+  if (!order) {
+    throw new HttpError(404, "Order not found");
   }
-  const source = body as Record<string, unknown>;
-  const read = (key: string): string | undefined =>
-    typeof source[key] === "string" ? (source[key] as string) : undefined;
-  return {
-    tran_id: read("tran_id"),
-    val_id: read("val_id"),
-    card_type: read("card_type"),
-  };
+  return order;
 }
 
 function savePaymentRecord(
@@ -61,63 +68,57 @@ function savePaymentRecord(
   });
 }
 
-function sameAmount(
-  gatewayAmount: string | undefined,
-  orderAmount: number,
-): boolean {
-  if (gatewayAmount === undefined) {
-    return false;
+// marks a never-paid order as failed and writes ONE record, even if called twice
+async function recordNotPaid(
+  order: IOrder,
+  status: "FAILED" | "CANCELLED",
+): Promise<void> {
+  const changed = await Order.updateOne(
+    { _id: order._id, paymentStatus: "unpaid", status: "pending" },
+    { $set: { status: "failed" } },
+  );
+  if (changed.modifiedCount > 0) {
+    await savePaymentRecord(order, status, {});
   }
-  return Math.abs(Number(gatewayAmount) - orderAmount) < 0.01;
 }
 
-export async function handleSuccess(rawBody: unknown): Promise<PaymentOutcome> {
-  const body = toGatewayBody(rawBody);
-  const tranId: string = body.tran_id ?? "";
+// called by the client's /payment/success page
+export async function confirmCheckout(
+  buyerEmail: string,
+  sessionId: string,
+): Promise<PaymentOutcome> {
+  // 1. ask Stripe itself, never trust the browser
+  const session = await retrieveCheckoutSession(sessionId);
+  const tranId: string = session.metadata?.tranId ?? "";
+  const order: IOrder = await findOwnOrder(tranId, buyerEmail);
 
-  const order: IOrder | null = await Order.findOne({ tranId })
-    .lean<IOrder>()
-    .exec();
-  if (!order) {
-    return { kind: "unknown", tranId };
-  }
-  const batchId: string = String(order.batchId);
-
-  // already processed (the gateway can call twice, the buyer can refresh)
+  // already processed (refresh, double click)
   if (order.paymentStatus === "paid") {
-    return { kind: "confirmed", tranId, batchId };
+    return outcomeOf(order, "confirmed");
   }
   if (order.paymentStatus === "refund_pending") {
-    return { kind: "sold_out", tranId, batchId };
+    return outcomeOf(order, "sold_out");
   }
 
-  // 1. validate with the SSLCommerz Validation API
-  let validation: SslValidationResponse | null = null;
-  if (body.val_id) {
-    validation = await validateSslPayment(body.val_id);
+  if (session.status === "expired") {
+    await recordNotPaid(order, "FAILED");
+    return outcomeOf(order, "failed");
+  }
+  if (session.payment_status !== "paid") {
+    return outcomeOf(order, "pending");
   }
 
-  const isValid: boolean =
-    validation !== null &&
-    (validation.status === "VALID" || validation.status === "VALIDATED") &&
-    validation.tran_id === order.tranId &&
-    sameAmount(validation.amount, order.totalAmount) &&
-    (validation.currency === undefined || validation.currency === "BDT");
-
-  if (!isValid || validation === null) {
-    // never trust the browser: an unverified payment is a failed one
-    await Order.updateOne(
-      { _id: order._id, paymentStatus: "unpaid" },
-      { $set: { status: "failed" } },
-    );
-    await savePaymentRecord(order, "FAILED", {
-      valId: body.val_id,
-      cardType: body.card_type,
-    });
-    return { kind: "failed", tranId, batchId };
+  // 2. the paid session must match this order exactly
+  const matches: boolean =
+    session.metadata?.tranId === order.tranId &&
+    session.currency === env.STRIPE_CURRENCY &&
+    session.amount_total === toMinorUnits(order.totalAmount);
+  if (!matches) {
+    await recordNotPaid(order, "FAILED");
+    return outcomeOf(order, "failed");
   }
 
-  // 2. claim the order exactly once, so two callbacks can never both reduce the stock
+  // 3. claim the order exactly once, so two requests can never both reduce the stock
   const claimed: IOrder | null = await Order.findOneAndUpdate(
     { _id: order._id, paymentStatus: "unpaid" },
     { $set: { paymentStatus: "paid" } },
@@ -127,25 +128,23 @@ export async function handleSuccess(rawBody: unknown): Promise<PaymentOutcome> {
     .exec();
 
   if (!claimed) {
-    // another request already handled it
     const latest: IOrder | null = await Order.findById(order._id)
       .lean<IOrder>()
       .exec();
-    return {
-      kind:
-        latest?.paymentStatus === "refund_pending" ? "sold_out" : "confirmed",
-      tranId,
-      batchId,
-    };
+    return outcomeOf(
+      order,
+      latest?.paymentStatus === "refund_pending" ? "sold_out" : "confirmed",
+    );
   }
 
-  // 3. keep the VALID record (also needed if a refund is due)
+  // 4. keep the VALID record (also needed if a refund is due)
+  const intent = readPaymentIntent(session);
   await savePaymentRecord(order, "VALID", {
-    valId: validation.val_id ?? body.val_id,
-    cardType: validation.card_type ?? body.card_type,
+    valId: intent.id,
+    cardType: intent.cardType,
   });
 
-  // 4. ONE atomic, conditional update: availableKg can never go below 0
+  // 5. ONE atomic, conditional update: availableKg can never go below 0
   const updated: IBatch | null = await Batch.findOneAndUpdate(
     {
       _id: order.batchId,
@@ -164,48 +163,28 @@ export async function handleSuccess(rawBody: unknown): Promise<PaymentOutcome> {
       { _id: order._id },
       { $set: { status: "cancelled", paymentStatus: "refund_pending" } },
     );
-    return { kind: "sold_out", tranId, batchId };
+    return outcomeOf(order, "sold_out");
   }
 
   await Order.updateOne({ _id: order._id }, { $set: { status: "confirmed" } });
-  return { kind: "confirmed", tranId, batchId };
+  return outcomeOf(order, "confirmed");
 }
 
-async function handleNotPaid(
-  rawBody: unknown,
-  recordStatus: "FAILED" | "CANCELLED",
+// called by the client's /payment/cancel page
+export async function cancelPayment(
+  buyerEmail: string,
+  tranId: string,
 ): Promise<PaymentOutcome> {
-  const body = toGatewayBody(rawBody);
-  const tranId: string = body.tran_id ?? "";
-  const failKind = recordStatus === "FAILED" ? "failed" : "cancelled";
+  const order: IOrder = await findOwnOrder(tranId, buyerEmail);
 
-  const order: IOrder | null = await Order.findOne({ tranId })
-    .lean<IOrder>()
-    .exec();
-  if (!order) {
-    return { kind: "unknown", tranId };
+  // a paid order is never downgraded by a late cancel call
+  if (order.paymentStatus === "paid") {
+    return outcomeOf(order, "confirmed");
   }
-  const batchId: string = String(order.batchId);
-
-  // a paid order is never downgraded by a late fail / cancel call
-  const changed = await Order.updateOne(
-    {
-      _id: order._id,
-      paymentStatus: "unpaid",
-      status: { $in: ["pending", "failed"] },
-    },
-    { $set: { status: "failed" } },
-  );
-  if (changed.matchedCount > 0 && order.status === "pending") {
-    await savePaymentRecord(order, recordStatus, { cardType: body.card_type });
+  if (order.paymentStatus === "refund_pending") {
+    return outcomeOf(order, "sold_out");
   }
-  return { kind: failKind, tranId, batchId };
-}
 
-export function handleFail(rawBody: unknown): Promise<PaymentOutcome> {
-  return handleNotPaid(rawBody, "FAILED");
-}
-
-export function handleCancel(rawBody: unknown): Promise<PaymentOutcome> {
-  return handleNotPaid(rawBody, "CANCELLED");
+  await recordNotPaid(order, "CANCELLED");
+  return outcomeOf(order, "cancelled");
 }

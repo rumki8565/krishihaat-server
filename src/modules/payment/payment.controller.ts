@@ -1,63 +1,56 @@
 import { Request, Response } from "express";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { HttpError } from "../../utils/httpError";
-import { env } from "../../config/env";
 import {
-  PaymentOutcome,
-  handleCancel,
-  handleFail,
-  handleSuccess,
+  cancelPayment,
+  confirmCheckout,
   listMyPayments,
 } from "./payment.service";
 
+function requireBuyerEmail(req: Request): string {
+  if (!req.dbUser) {
+    throw new HttpError(401, "Unauthorized");
+  }
+  return req.dbUser.email;
+}
+
+function readBodyText(body: unknown, key: string): string {
+  const value: unknown =
+    typeof body === "object" && body !== null
+      ? (body as Record<string, unknown>)[key]
+      : undefined;
+  if (
+    typeof value !== "string" ||
+    value.trim().length === 0 ||
+    value.length > 200
+  ) {
+    throw new HttpError(400, `${key} is required`);
+  }
+  return value.trim();
+}
+
 export const getMyPayments = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    if (!req.dbUser) {
-      throw new HttpError(401, "Unauthorized");
-    }
-    const payments = await listMyPayments(req.dbUser.email);
+    const payments = await listMyPayments(requireBuyerEmail(req));
     res.send({ success: true, payments });
   },
 );
 
-function buildRedirectUrl(outcome: PaymentOutcome): string {
-  const params = new URLSearchParams({ tranId: outcome.tranId });
-  if (outcome.batchId) {
-    params.set("batchId", outcome.batchId);
-  }
-
-  switch (outcome.kind) {
-    case "confirmed":
-      params.set("result", "confirmed");
-      return `${env.CLIENT_URL}/payment/success?${params.toString()}`;
-    case "sold_out":
-      params.set("result", "sold_out");
-      return `${env.CLIENT_URL}/payment/success?${params.toString()}`;
-    case "cancelled":
-      return `${env.CLIENT_URL}/payment/cancel?${params.toString()}`;
-    default:
-      return `${env.CLIENT_URL}/payment/fail?${params.toString()}`;
-  }
-}
-
-// SSLCommerz posts here (no token); the browser is then redirected to the client
-export const paymentSuccess = asyncHandler(
+export const postConfirmPayment = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const outcome = await handleSuccess(req.body);
-    res.redirect(303, buildRedirectUrl(outcome));
+    const sessionId: string = readBodyText(req.body, "sessionId");
+    if (!sessionId.startsWith("cs_")) {
+      throw new HttpError(400, "Invalid sessionId");
+    }
+    const outcome = await confirmCheckout(requireBuyerEmail(req), sessionId);
+    res.send({ success: true, ...outcome });
   },
 );
 
-export const paymentFail = asyncHandler(
+export const postCancelPayment = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const outcome = await handleFail(req.body);
-    res.redirect(303, buildRedirectUrl(outcome));
-  },
-);
-
-export const paymentCancel = asyncHandler(
-  async (req: Request, res: Response): Promise<void> => {
-    const outcome = await handleCancel(req.body);
-    res.redirect(303, buildRedirectUrl(outcome));
+    const tranId: string = readBodyText(req.body, "tranId");
+    const outcome = await cancelPayment(requireBuyerEmail(req), tranId);
+    res.send({ success: true, ...outcome });
   },
 );
