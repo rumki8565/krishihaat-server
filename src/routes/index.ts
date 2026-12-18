@@ -7,6 +7,7 @@ import { paymentRouter } from "../modules/payment/payment.route";
 import { operatorRouter } from "../modules/stats/stats.route";
 import { adminRouter } from "../modules/admin/admin.route";
 import { aiRouter } from "../modules/ai/ai.route";
+import { reviewRouter } from "../modules/review/review.route";
 
 export function buildRoutes(): Router {
   const router: Router = Router();
@@ -18,5 +19,6 @@ export function buildRoutes(): Router {
   router.use("/operator", operatorRouter);
   router.use("/admin", adminRouter);
   router.use("/ai", aiRouter);
+  router.use("/reviews", reviewRouter);
   return router;
 }

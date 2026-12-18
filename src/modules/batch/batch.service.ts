@@ -12,6 +12,11 @@ import {
   CreateBatchPayload,
   UpdateBatchPayload,
 } from "./batch.validation";
+import {
+  RatingSummary,
+  getFarmRatings,
+  ratingOrEmpty,
+} from "../review/review.service";
 
 // who may move a batch to which status (Batch Status Rules from the brief)
 const ALLOWED_TRANSITIONS: Record<BatchStatus, BatchStatus[]> = {
@@ -292,12 +297,35 @@ function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+export type BatchWithRating = IBatch & { farmRating: RatingSummary };
+
 export interface BatchListResult {
-  batches: IBatch[];
+  batches: BatchWithRating[];
   total: number;
   page: number;
   limit: number;
   totalPages: number;
+}
+
+async function attachFarmRatings(
+  batches: IBatch[],
+): Promise<BatchWithRating[]> {
+  const emails: string[] = [
+    ...new Set(batches.map((batch: IBatch): string => batch.operatorEmail)),
+  ];
+  const ratings = await getFarmRatings(emails);
+  return batches.map(
+    (batch: IBatch): BatchWithRating => ({
+      ...batch,
+      farmRating: ratingOrEmpty(ratings, batch.operatorEmail),
+    }),
+  );
+}
+
+export async function getBatchWithRating(id: string): Promise<BatchWithRating> {
+  const batch: IBatch = await getBatchById(id);
+  const [withRating] = await attachFarmRatings([batch]);
+  return withRating;
 }
 
 export async function listOpenBatches(
@@ -330,7 +358,7 @@ export async function listOpenBatches(
   ]);
 
   return {
-    batches,
+    batches: await attachFarmRatings(batches),
     total,
     page: query.page,
     limit: query.limit,

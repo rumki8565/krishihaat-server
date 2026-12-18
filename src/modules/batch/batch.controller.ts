@@ -13,7 +13,7 @@ import {
   changeBatchStatus,
   createBatch,
   deleteBatch,
-  getBatchById,
+  getBatchWithRating,
   getBatchOrders,
   getOperatorBatches,
   listOpenBatches,
@@ -38,7 +38,7 @@ export const getBatches = asyncHandler(
 
 export const getBatch = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const batch = await getBatchById(String(req.params.id));
+    const batch = await getBatchWithRating(String(req.params.id));
     res.send({ success: true, batch });
   },
 );
