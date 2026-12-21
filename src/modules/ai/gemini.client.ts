@@ -28,6 +28,10 @@ function readStatus(error: unknown): number | undefined {
 
 // friendly messages for the client (limit reached, model busy, ...)
 function toHttpError(error: unknown): HttpError {
+  console.error(
+    "Gemini error:",
+    error instanceof Error ? error.message : error,
+  );
   const status: number | undefined = readStatus(error);
   if (status === 429) {
     return new HttpError(
