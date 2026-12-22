@@ -5,6 +5,7 @@ import { Crop, ICrop } from "../modules/crop/crop.model";
 import { Batch, IBatch } from "../modules/batch/batch.model";
 import { IOrder, Order } from "../modules/order/order.model";
 import { IPayment, Payment } from "../modules/payment/payment.model";
+import { IReview, Review } from "../modules/review/review.model";
 import {
   BatchStatus,
   CropCategory,
@@ -37,6 +38,30 @@ function placeholder(text: string, color: string): string {
 
 function avatar(name: string): string {
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=166534&color=fff&size=200`;
+}
+
+// Paste your own photo links here (upload each photo to ImgBB and copy its "Direct link").
+// A crop with an empty link keeps the grey placeholder picture.
+const CROP_PHOTOS: Record<string, string> = {
+  "Himsagar Mango": "https://i.ibb.co.com/9kb5wKdG/mango.jpg",
+  Lychee:
+    "https://i.ibb.co.com/hJbyLkL7/jamie-trinh-YU6-Mw-Xy-HMI4-unsplash.jpg",
+  Pineapple:
+    "https://i.ibb.co.com/60vrppkn/hlgiovanni-Ao-M1sex-Ryj-Y-unsplash.jpg",
+  "Chinigura Rice":
+    "https://i.ibb.co.com/mrhX7kyr/kseniya-nekrasova-M5h-X7319-EBA-unsplash.jpg",
+  "Sundarbans Honey":
+    "https://i.ibb.co.com/7NkKyqnT/art-rachen-Asj5-DFw8-UAw-unsplash.jpg",
+  "River Hilsa": "https://i.ibb.co.com/0VpJ76Wv/fish.jpg",
+  "Freshwater Prawn": "https://i.ibb.co.com/7xcBhYZ5/images-3.jpg",
+  "Dry Red Chili": "https://i.ibb.co.com/rNMhBM7/chilli.jpg",
+  "Winter Tomato": "https://i.ibb.co.com/Nd78fpNF/tomato.jpg",
+  Jackfruit: "https://i.ibb.co.com/Kzjrnnrj/jackfruit.jpg",
+};
+
+function cropImage(cropName: string, fallback: string): string {
+  const url: string | undefined = CROP_PHOTOS[cropName];
+  return url !== undefined && url.startsWith("http") ? url : fallback;
 }
 
 /* ------------------------------------------------------------------ */
@@ -568,11 +593,103 @@ const SEED_BATCHES: SeedBatch[] = [
       { buyer: "buyer1", quantityKg: 3, daysAgo: 34, outcome: "paid" },
     ],
   },
+
+  // ---------------- more open batches (so /batches has a second page) ----------------
+  {
+    crop: "Winter Tomato",
+    operator: "op2",
+    title: "Jashore Winter Tomato, drip-grown",
+    description:
+      "Bright red tomatoes grown on drip-irrigated plots in Jashore. Picked at the half-ripe stage and packed in ventilated crates so they stay firm until they reach you.",
+    district: "Jashore",
+    harvestInDays: 18,
+    createdDaysAgo: 4,
+    totalKg: 250,
+    pricePerKg: 48,
+    minOrderKg: 10,
+    deliveryCharge: 100,
+    status: "open",
+    orders: [],
+  },
+  {
+    crop: "Freshwater Prawn",
+    operator: "op2",
+    title: "Khulna Golda Prawn, pond fresh",
+    description:
+      "Large golda prawns from family-run ponds around Khulna, cleaned and packed on ice within hours of the catch.",
+    district: "Khulna",
+    harvestInDays: 16,
+    createdDaysAgo: 7,
+    totalKg: 80,
+    pricePerKg: 1050,
+    minOrderKg: 2,
+    deliveryCharge: 180,
+    status: "open",
+    orders: [],
+  },
+  {
+    crop: "Himsagar Mango",
+    operator: "op1",
+    title: "Naogaon Himsagar Mango, standard grade",
+    description:
+      "Sweet, fibre-free Himsagar mangoes from the orchards of Naogaon. Graded for size, packed in crates and delivered soon after the harvest.",
+    district: "Naogaon",
+    harvestInDays: 21,
+    createdDaysAgo: 6,
+    totalKg: 1500,
+    pricePerKg: 95,
+    minOrderKg: 10,
+    deliveryCharge: 140,
+    status: "open",
+    orders: [],
+  },
+  {
+    crop: "Chinigura Rice",
+    operator: "op2",
+    title: "Thakurgaon Chinigura Rice, new harvest",
+    description:
+      "Small-grain aromatic rice from the new harvest in Thakurgaon, aged briefly to bring out the fragrance and packed in 5 kg food-grade sacks.",
+    district: "Thakurgaon",
+    harvestInDays: 45,
+    createdDaysAgo: 9,
+    totalKg: 700,
+    pricePerKg: 140,
+    minOrderKg: 10,
+    deliveryCharge: 120,
+    status: "open",
+    orders: [],
+  },
 ];
 
 /* ------------------------------------------------------------------ */
 /* building the documents                                              */
 /* ------------------------------------------------------------------ */
+
+interface SeedReview {
+  rating: number;
+  comment: string;
+}
+
+// keyed by the order's transaction id (the delivered orders are SEED-0014 to SEED-0018);
+// SEED-0018 is left without a review so the Rate button can be tested
+const SEED_REVIEWS: Record<string, SeedReview> = {
+  "SEED-0014": {
+    rating: 5,
+    comment: "Very sweet and fresh lychees, packed well and delivered on time.",
+  },
+  "SEED-0015": {
+    rating: 4,
+    comment: "Good quality. A few were small, but the taste was great.",
+  },
+  "SEED-0016": {
+    rating: 5,
+    comment: "Excellent. Buying straight from the farm made a real difference.",
+  },
+  "SEED-0017": {
+    rating: 5,
+    comment: "Pure, thick honey with a lovely smoky flavour.",
+  },
+};
 
 const PAID_ORDER_STATUS: Record<BatchStatus, OrderStatus> = {
   open: "confirmed",
@@ -594,6 +711,7 @@ interface BuiltData {
   batches: IBatch[];
   orders: IOrder[];
   payments: IPayment[];
+  reviews: IReview[];
 }
 
 function buildData(): BuiltData {
@@ -602,7 +720,7 @@ function buildData(): BuiltData {
       _id: new Types.ObjectId(),
       name: crop.name,
       category: crop.category,
-      image: placeholder(crop.name, crop.color),
+      image: cropImage(crop.name, placeholder(crop.name, crop.color)),
       season: crop.season,
       description: crop.description,
       isActive: crop.isActive,
@@ -650,9 +768,12 @@ function buildData(): BuiltData {
       category: crop.category,
       title: seed.title,
       description: seed.description,
-      image: placeholder(
-        `${crop.name} - ${seed.district}`,
-        colorByCrop.get(crop.name) ?? "166534",
+      image: cropImage(
+        crop.name,
+        placeholder(
+          `${crop.name} - ${seed.district}`,
+          colorByCrop.get(crop.name) ?? "166534",
+        ),
       ),
       district: seed.district,
       harvestDate: daysFromNow(seed.harvestInDays),
@@ -744,7 +865,26 @@ function buildData(): BuiltData {
     }
   }
 
-  return { crops: cropDocs, batches, orders, payments };
+  const reviews: IReview[] = [];
+  for (const order of orders) {
+    const sample: SeedReview | undefined = SEED_REVIEWS[order.tranId];
+    if (sample) {
+      reviews.push({
+        _id: new Types.ObjectId(),
+        orderId: order._id,
+        batchId: order.batchId,
+        operatorEmail: order.operatorEmail,
+        farmName: order.farmName,
+        buyerEmail: order.buyerEmail,
+        buyerName: order.buyerName,
+        rating: sample.rating,
+        comment: sample.comment,
+        createdAt: new Date(order.createdAt.getTime() + 20 * DAY_MS),
+      });
+    }
+  }
+
+  return { crops: cropDocs, batches, orders, payments, reviews };
 }
 
 /* ------------------------------------------------------------------ */
@@ -763,6 +903,7 @@ async function seed(): Promise<void> {
     Order.deleteMany({}),
     Batch.deleteMany({}),
     Crop.deleteMany({}),
+    Review.deleteMany({}),
   ]);
 
   const data: BuiltData = buildData();
@@ -770,6 +911,7 @@ async function seed(): Promise<void> {
   await Batch.insertMany(data.batches);
   await Order.insertMany(data.orders);
   await Payment.insertMany(data.payments);
+  await Review.insertMany(data.reviews);
 
   const oldest = await Payment.findOne()
     .sort({ createdAt: 1 })
@@ -788,6 +930,7 @@ async function seed(): Promise<void> {
   console.log(
     `  payment dates: ${oldest?.createdAt.toISOString().slice(0, 10)} to ${newest?.createdAt.toISOString().slice(0, 10)}`,
   );
+  console.log(`reviews: ${data.reviews.length}`);
 }
 
 seed()
