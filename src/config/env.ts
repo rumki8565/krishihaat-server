@@ -14,6 +14,7 @@ interface Env {
   STRIPE_BDT_PER_UNIT: number;
   GEMINI_API_KEY: string;
   GEMINI_MODEL: string;
+  STRIPE_WEBHOOK_SECRET: string;
 }
 
 function requireEnv(name: string): string {
@@ -54,4 +55,5 @@ export const env: Env = {
   STRIPE_BDT_PER_UNIT: bdtPerUnit,
   GEMINI_API_KEY: requireEnv("GEMINI_API_KEY"),
   GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? "",
 };

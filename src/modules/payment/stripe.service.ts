@@ -106,3 +106,14 @@ export function readPaymentIntent(
   }
   return { id: intent.id };
 }
+
+export function constructWebhookEvent(
+  rawBody: Buffer,
+  signature: string,
+): Stripe.Event {
+  return stripe.webhooks.constructEvent(
+    rawBody,
+    signature,
+    env.STRIPE_WEBHOOK_SECRET,
+  );
+}

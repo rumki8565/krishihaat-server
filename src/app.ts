@@ -4,6 +4,7 @@ import { env } from "./config/env";
 import { connectDB } from "./config/db";
 import { HttpError } from "./utils/httpError";
 import { buildRoutes } from "./routes";
+import { stripeWebhook } from "./modules/payment/webhook.controller";
 
 export function createApp(): Application {
   const app: Application = express();
@@ -24,10 +25,7 @@ export function createApp(): Application {
     }),
   );
 
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true })); // SSLCommerz posts form data
-
-  // make sure DB is connected before any route runs (serverless friendly)
+  // make sure the DB is connected before any route runs (serverless friendly)
   app.use(
     async (
       _req: Request,
@@ -43,6 +41,16 @@ export function createApp(): Application {
     },
   );
 
+  // Stripe webhook: it needs the RAW body, so it must come before express.json()
+  app.post(
+    "/api/payments/webhook",
+    express.raw({ type: "application/json" }),
+    stripeWebhook,
+  );
+
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+
   app.get("/", (_req: Request, res: Response): void => {
     res.send({ message: "KrishiHaat server is running" });
   });
@@ -51,13 +59,8 @@ export function createApp(): Application {
     res.send({ status: "ok", time: new Date().toISOString() });
   });
 
-  app.get("/api/health", (_req: Request, res: Response): void => {
-    res.send({ status: "ok", time: new Date().toISOString() });
-  });
-
   app.use("/api", buildRoutes());
 
-  // 404 handler
   // 404 handler
   app.use((req: Request, _res: Response, next: NextFunction): void => {
     next(
@@ -75,3 +78,7 @@ export function createApp(): Application {
 
   return app;
 }
+
+const app: Application = createApp();
+
+export default app;
