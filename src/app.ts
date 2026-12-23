@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import express, { Application, NextFunction, Request, Response } from "express";
 import cors from "cors";
 import { env } from "./config/env";

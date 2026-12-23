@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { IUser } from "../modules/user/user.model";
 
 declare global {
