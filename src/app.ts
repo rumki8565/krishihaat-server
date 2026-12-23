@@ -1,4 +1,5 @@
 /// <reference types="node" />
+/// <reference path="./types/express.d.ts" />
 import express, { Application, NextFunction, Request, Response } from "express";
 import cors from "cors";
 import { env } from "./config/env";
