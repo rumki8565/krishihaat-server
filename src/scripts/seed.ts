@@ -21,6 +21,8 @@ import {
 
 const DAY_MS = 86_400_000;
 const NOW: number = Date.now();
+// open batches stay open for months
+const OPEN_BATCH_EXTRA_DAYS = 90;
 
 function daysAgo(days: number): Date {
   return new Date(NOW - days * DAY_MS);
@@ -776,7 +778,10 @@ function buildData(): BuiltData {
         ),
       ),
       district: seed.district,
-      harvestDate: daysFromNow(seed.harvestInDays),
+      harvestDate: daysFromNow(
+        seed.harvestInDays +
+          (seed.status === "open" ? OPEN_BATCH_EXTRA_DAYS : 0),
+      ),
       totalKg: seed.totalKg,
       availableKg: seed.totalKg - soldKg,
       pricePerKg: seed.pricePerKg,
